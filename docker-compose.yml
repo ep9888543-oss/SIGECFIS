@@ -17,6 +17,7 @@ services:
       DB_CONNECTION: mongodb
       DB_URI: mongodb://mongo:27017
       MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DATABASE: sigecfis
       DB_DATABASE: sigecfis
     depends_on:
       mongo:
