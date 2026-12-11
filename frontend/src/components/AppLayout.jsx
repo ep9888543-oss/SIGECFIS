@@ -1,15 +1,7 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/useAuth'
+import { NavLink, Outlet } from 'react-router-dom'
+import resources from '../api/resources'
 
 function AppLayout() {
-  const { logout, token, user } = useAuth()
-  const navigate = useNavigate()
-
-  const handleLogout = () => {
-    logout()
-    navigate('/login', { replace: true })
-  }
-
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -21,25 +13,17 @@ function AppLayout() {
           <NavLink to="/" end>
             Inicio
           </NavLink>
-          <NavLink to="/perfil">Mi perfil</NavLink>
-        </nav>
-        <div className="account-actions">
-          {user?.name && <span className="account-name">{user.name}</span>}
-          {token ? (
-            <button className="button button-quiet" onClick={handleLogout} type="button">
-              Cerrar sesión
-            </button>
-          ) : (
-            <NavLink className="button button-quiet" to="/login">
-              Iniciar sesión
+          {Object.entries(resources).map(([name, { title }]) => (
+            <NavLink key={name} to={`/${name}`}>
+              {title}
             </NavLink>
-          )}
-        </div>
+          ))}
+        </nav>
       </header>
       <main className="main-content">
         <Outlet />
       </main>
-      <footer className="footer">SIGECFIS · API Laravel</footer>
+      <footer className="footer">SIGECFIS · API Laravel + MongoDB</footer>
     </div>
   )
 }
