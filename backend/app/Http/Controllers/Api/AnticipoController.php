@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Anticipo;
 use App\Models\Proyecto;
+use App\Services\ProjectAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -16,6 +17,11 @@ class AnticipoController extends Controller
 
         if ($request->filled('proyecto_id')) {
             $query->where('proyecto_id', $request->input('proyecto_id'));
+        }
+
+        $projectIds = ProjectAccess::projectIdsFor($request->user());
+        if ($projectIds !== null) {
+            $query->whereIn('proyecto_id', $projectIds);
         }
 
         return response()->json([
@@ -43,6 +49,7 @@ class AnticipoController extends Controller
                 'mensaje' => 'El proyecto indicado no existe',
             ], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         $validated['cliente_id'] = $validated['cliente_id'] ?? $proyecto->cliente_id;
         $validated['moneda'] = $validated['moneda'] ?? 'MXN';
@@ -59,7 +66,7 @@ class AnticipoController extends Controller
         ], 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $anticipo = Anticipo::find($id);
 
@@ -69,6 +76,12 @@ class AnticipoController extends Controller
                 'mensaje' => 'Anticipo no encontrado',
             ], 404);
         }
+
+        $proyecto = Proyecto::find($anticipo->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         return response()->json([
             'estado' => true,
@@ -87,6 +100,12 @@ class AnticipoController extends Controller
             ], 404);
         }
 
+        $proyecto = Proyecto::find($anticipo->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
         $validated = $request->validate([
             'monto' => ['sometimes', 'required', 'numeric', 'min:0.01'],
             'moneda' => ['nullable', 'string', 'max:10'],
@@ -97,10 +116,7 @@ class AnticipoController extends Controller
 
         $anticipo->update($validated);
 
-        $proyecto = Proyecto::find($anticipo->proyecto_id);
-        if ($proyecto) {
-            $this->recalcularProyecto($proyecto);
-        }
+        $this->recalcularProyecto($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -109,7 +125,7 @@ class AnticipoController extends Controller
         ]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $anticipo = Anticipo::find($id);
 
@@ -120,13 +136,14 @@ class AnticipoController extends Controller
             ], 404);
         }
 
-        $proyectoId = $anticipo->proyecto_id;
-        $anticipo->delete();
-
-        $proyecto = Proyecto::find($proyectoId);
-        if ($proyecto) {
-            $this->recalcularProyecto($proyecto);
+        $proyecto = Proyecto::find($anticipo->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
+        $anticipo->delete();
+        $this->recalcularProyecto($proyecto);
 
         return response()->json([
             'estado' => true,

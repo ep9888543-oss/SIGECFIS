@@ -33,7 +33,6 @@ const resources = {
       { key: 'empresa', label: 'Empresa' },
       { key: 'correo', label: 'Correo' },
       { key: 'telefono', label: 'Teléfono' },
-      { key: 'rfc', label: 'RFC' },
       { key: 'estado', label: 'Estado' },
     ],
   },
@@ -79,6 +78,21 @@ const resources = {
       { key: 'titulo', label: 'Título' },
       { key: 'tipo', label: 'Tipo' },
       { key: 'proyecto_id', label: 'Proyecto' },
+      { key: 'resumen', label: 'Resumen' },
+      {
+        key: 'reporte_costos',
+        label: 'Reporte financiero',
+        format: (report) => report
+          ? `Presupuesto ${money(report.presupuesto_inicial)} · Costos ${money(report.costos_totales)} · Pagado ${money(report.total_pagado)} · Saldo ${money(report.saldo_pendiente)}`
+          : '—',
+      },
+      {
+        key: 'reporte_auditoria',
+        label: 'Cierre',
+        format: (report) => report
+          ? `Estado ${report.estado_proyecto ?? '—'} · Cambios ${report.total_solicitudes_cambio ?? 0} · Importe aprobado ${money(report.total_impacto_cambios_aprobados)} · Alertas ${report.total_alertas_riesgo ?? 0}`
+          : '—',
+      },
       { key: 'generada_en', label: 'Generada' },
     ],
   },

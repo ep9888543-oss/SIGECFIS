@@ -12,6 +12,7 @@ class Factura extends Model
     protected $fillable = [
         'proyecto_id',
         'cliente_id',
+        'solicitud_cambio_id',
         'folio',
         'monto',
         'monto_pagado',

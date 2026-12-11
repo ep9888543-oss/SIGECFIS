@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Costo;
 use App\Models\Proyecto;
+use App\Services\ProjectAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -16,6 +17,11 @@ class CostoController extends Controller
 
         if ($request->filled('proyecto_id')) {
             $query->where('proyecto_id', $request->input('proyecto_id'));
+        }
+
+        $projectIds = ProjectAccess::projectIdsFor($request->user());
+        if ($projectIds !== null) {
+            $query->whereIn('proyecto_id', $projectIds);
         }
 
         return response()->json([
@@ -44,6 +50,7 @@ class CostoController extends Controller
                 'mensaje' => 'El proyecto indicado no existe',
             ], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         $extra = isset($validated['porcentaje_extra'])
             ? ((float) $validated['monto'] * ((float) $validated['porcentaje_extra'] / 100))
@@ -64,7 +71,7 @@ class CostoController extends Controller
         ], 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $costo = Costo::find($id);
 
@@ -74,6 +81,12 @@ class CostoController extends Controller
                 'mensaje' => 'Costo no encontrado',
             ], 404);
         }
+
+        $proyecto = Proyecto::find($costo->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         return response()->json([
             'estado' => true,
@@ -92,6 +105,12 @@ class CostoController extends Controller
             ], 404);
         }
 
+        $proyecto = Proyecto::find($costo->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
         $validated = $request->validate([
             'concepto' => ['sometimes', 'required', 'string', 'max:200'],
             'tipo' => ['nullable', 'string', 'max:50'],
@@ -104,10 +123,7 @@ class CostoController extends Controller
 
         $costo->update($validated);
 
-        $proyecto = Proyecto::find($costo->proyecto_id);
-        if ($proyecto) {
-            $this->recalcularProyecto($proyecto);
-        }
+        $this->recalcularProyecto($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -116,7 +132,7 @@ class CostoController extends Controller
         ]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $costo = Costo::find($id);
 
@@ -127,13 +143,14 @@ class CostoController extends Controller
             ], 404);
         }
 
-        $proyectoId = $costo->proyecto_id;
-        $costo->delete();
-
-        $proyecto = Proyecto::find($proyectoId);
-        if ($proyecto) {
-            $this->recalcularProyecto($proyecto);
+        $proyecto = Proyecto::find($costo->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
+        $costo->delete();
+        $this->recalcularProyecto($proyecto);
 
         return response()->json([
             'estado' => true,

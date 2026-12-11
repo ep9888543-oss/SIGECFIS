@@ -88,6 +88,243 @@
   margin-bottom: 28px;
 }
 
+.page-heading-actions,
+.user-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-create-form {
+  margin-bottom: 24px;
+  padding: 22px;
+  border: 1px solid #e6e9f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.user-create-form h2 {
+  margin-bottom: 18px;
+}
+
+.user-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.user-form-grid label {
+  display: grid;
+  gap: 7px;
+  color: #39445a;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.user-form-grid input,
+.user-form-grid select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid #dfe3eb;
+  border-radius: 6px;
+  background: #fff;
+  color: #202b42;
+  font: inherit;
+}
+
+.user-form-grid input:focus,
+.user-form-grid select:focus {
+  border-color: #7186e4;
+  outline: 2px solid rgb(56 88 214 / 12%);
+}
+
+.user-form-grid textarea,
+.change-request-form textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 11px;
+  border: 1px solid #dfe3eb;
+  border-radius: 6px;
+  color: #202b42;
+  font: inherit;
+  resize: vertical;
+}
+
+.workflow-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -12px 0 20px;
+}
+
+.workflow-checkbox {
+  display: flex !important;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px !important;
+}
+
+.workflow-checkbox input {
+  width: 16px;
+  min-height: 16px;
+  accent-color: #18866f;
+}
+
+.project-workflow-list {
+  display: grid;
+  gap: 0;
+}
+
+.project-workflow-item {
+  padding: 22px 0;
+  border-bottom: 1px solid #e6e9f0;
+}
+
+.project-workflow-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.project-workflow-heading h2 {
+  margin-bottom: 6px;
+}
+
+.project-budget {
+  color: #176f5d;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.project-workflow-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+
+.project-workflow-metrics dt {
+  color: #758096;
+  font-size: 12px;
+}
+
+.project-workflow-metrics dd {
+  margin: 4px 0 0;
+  color: #202b42;
+  font-size: 14px;
+}
+
+.project-risk-list {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-left: 3px solid #d48b2a;
+  background: #fff8ed;
+  color: #68491d;
+  font-size: 13px;
+}
+
+.project-risk-list p {
+  margin: 6px 0 0;
+}
+
+.project-change-status {
+  margin: 16px 0;
+  color: #39445a;
+  font-size: 13px;
+}
+
+.project-change-status p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e6e9f0;
+}
+
+.change-status {
+  color: #176f5d;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.change-response,
+.change-invoice-link {
+  display: block;
+  margin-top: 5px;
+  color: #667085;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.change-invoice-link {
+  color: #176f5d;
+  font-weight: 650;
+}
+
+.workflow-project-actions,
+.workflow-manager-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.change-request-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr);
+  gap: 14px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #e6e9f0;
+  border-radius: 8px;
+}
+
+.change-request-form label {
+  display: grid;
+  gap: 7px;
+  color: #39445a;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.change-request-form input {
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid #dfe3eb;
+  border-radius: 6px;
+}
+
+.change-request-form .user-form-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
+.change-review-list {
+  flex-basis: 100%;
+  margin-top: 10px;
+  color: #39445a;
+}
+
+.change-review-list summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.change-review-item {
+  margin-top: 12px;
+  padding: 14px;
+  border-left: 3px solid #15977c;
+  background: #f1faf7;
+}
+
+.change-review-item p {
+  margin-bottom: 6px;
+}
+
 .eyebrow {
   margin: 0 0 8px;
   color: #6678c9;
@@ -459,6 +696,17 @@ h2 {
 
 .data-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .page-heading-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .user-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Recursos de la API */

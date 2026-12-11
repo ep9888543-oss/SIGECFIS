@@ -5,11 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Anticipo;
 use App\Models\Auditoria;
+use App\Models\Cliente;
 use App\Models\Costo;
 use App\Models\Factura;
 use App\Models\Proyecto;
+use App\Services\ProjectAccess;
+use Dompdf\Dompdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AuditoriaController extends Controller
@@ -30,6 +34,11 @@ class AuditoriaController extends Controller
 
         if ($request->filled('tipo')) {
             $query->where('tipo', $request->input('tipo'));
+        }
+
+        $projectIds = ProjectAccess::projectIdsFor($request->user());
+        if ($projectIds !== null) {
+            $query->whereIn('proyecto_id', $projectIds);
         }
 
         return response()->json([
@@ -56,6 +65,7 @@ class AuditoriaController extends Controller
                 'mensaje' => 'El proyecto indicado no existe',
             ], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         $pid = (string) ($proyecto->_id ?? $proyecto->id);
         $clienteId = $validated['cliente_id'] ?? $proyecto->cliente_id;
@@ -142,7 +152,7 @@ class AuditoriaController extends Controller
         ], 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $auditoria = Auditoria::find($id);
 
@@ -153,9 +163,46 @@ class AuditoriaController extends Controller
             ], 404);
         }
 
+        $proyecto = Proyecto::find($auditoria->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
         return response()->json([
             'estado' => true,
             'datos' => $auditoria,
+        ]);
+    }
+
+    public function pdf(Request $request, string $id)
+    {
+        $auditoria = Auditoria::find($id);
+
+        if (! $auditoria) {
+            return response()->json([
+                'estado' => false,
+                'mensaje' => 'Auditoría no encontrada',
+            ], 404);
+        }
+
+        $proyecto = Proyecto::find($auditoria->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
+        $cliente = Cliente::where('usuario_id', (string) $auditoria->cliente_id)->first()
+            ?? Cliente::find((string) $auditoria->cliente_id);
+
+        $dompdf = new Dompdf(['isRemoteEnabled' => false]);
+        $dompdf->loadHtml(view('pdf.auditoria', compact('auditoria', 'proyecto', 'cliente'))->render(), 'UTF-8');
+        $dompdf->setPaper('letter', 'portrait');
+        $dompdf->render();
+
+        return response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . Str::slug('auditoria-' . $auditoria->titulo) . '.pdf"',
         ]);
     }
 
@@ -203,7 +250,14 @@ class AuditoriaController extends Controller
             'estado_proyecto' => $proyecto->estado,
             'duracion_dias' => $proyecto->duracion_dias,
             'dias_transcurridos' => $proyecto->dias_transcurridos,
-            'total_solicitudes_cambio' => count($proyecto->solicitudes_cambio ?? []),
+                'total_solicitudes_cambio' => count($proyecto->solicitudes_cambio ?? []),
+                'solicitudes_cambio' => $proyecto->solicitudes_cambio ?? [],
+                'total_impacto_cambios_aprobados' => round(array_sum(array_map(
+                    fn (array $solicitud) => ($solicitud['estado'] ?? null) === 'aprobada'
+                        ? (float) ($solicitud['impacto_estimado'] ?? 0)
+                        : 0,
+                    $proyecto->solicitudes_cambio ?? [],
+                )), 2),
             'total_alertas_riesgo' => count($proyecto->alertas_riesgo ?? []),
             'alertas_riesgo' => $proyecto->alertas_riesgo ?? [],
         ];

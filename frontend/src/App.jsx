@@ -1,12 +1,15 @@
 import { BrowserRouter } from 'react-router-dom'
 import './App.css'
+import { AuthProvider } from './AuthContext'
 import AppRoutes from './routes/AppRoutes'
 
 function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
 

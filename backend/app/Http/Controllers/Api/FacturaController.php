@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cliente;
 use App\Models\Factura;
 use App\Models\Proyecto;
+use App\Services\ProjectAccess;
+use Dompdf\Dompdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class FacturaController extends Controller
@@ -23,6 +27,11 @@ class FacturaController extends Controller
 
         if ($request->filled('estado_pago')) {
             $query->where('estado_pago', $request->input('estado_pago'));
+        }
+
+        $projectIds = ProjectAccess::projectIdsFor($request->user());
+        if ($projectIds !== null) {
+            $query->whereIn('proyecto_id', $projectIds);
         }
 
         return response()->json([
@@ -52,6 +61,7 @@ class FacturaController extends Controller
                 'mensaje' => 'El proyecto indicado no existe',
             ], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         $monto = (float) $validated['monto'];
         $montoPagado = (float) ($validated['monto_pagado'] ?? 0);
@@ -81,7 +91,7 @@ class FacturaController extends Controller
         ], 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $factura = Factura::find($id);
 
@@ -92,9 +102,46 @@ class FacturaController extends Controller
             ], 404);
         }
 
+        $proyecto = Proyecto::find($factura->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
         return response()->json([
             'estado' => true,
             'datos' => $factura,
+        ]);
+    }
+
+    public function pdf(Request $request, string $id)
+    {
+        $factura = Factura::find($id);
+
+        if (! $factura) {
+            return response()->json([
+                'estado' => false,
+                'mensaje' => 'Factura no encontrada',
+            ], 404);
+        }
+
+        $proyecto = Proyecto::find($factura->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
+        $cliente = Cliente::where('usuario_id', (string) $factura->cliente_id)->first()
+            ?? Cliente::find((string) $factura->cliente_id);
+
+        $dompdf = new Dompdf(['isRemoteEnabled' => false]);
+        $dompdf->loadHtml(view('pdf.factura', compact('factura', 'proyecto', 'cliente'))->render(), 'UTF-8');
+        $dompdf->setPaper('letter', 'portrait');
+        $dompdf->render();
+
+        return response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . Str::slug('factura-' . $factura->folio) . '.pdf"',
         ]);
     }
 
@@ -108,6 +155,12 @@ class FacturaController extends Controller
                 'mensaje' => 'Factura no encontrada',
             ], 404);
         }
+
+        $proyecto = Proyecto::find($factura->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+        ProjectAccess::authorize($request->user(), $proyecto);
 
         $validated = $request->validate([
             'folio' => ['sometimes', 'required', 'string', 'max:60'],
@@ -134,10 +187,7 @@ class FacturaController extends Controller
 
         $factura->update($validated);
 
-        $proyecto = Proyecto::find($factura->proyecto_id);
-        if ($proyecto) {
-            $this->recalcularProyecto($proyecto);
-        }
+        $this->recalcularProyecto($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -146,7 +196,7 @@ class FacturaController extends Controller
         ]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $factura = Factura::find($id);
 
@@ -157,13 +207,14 @@ class FacturaController extends Controller
             ], 404);
         }
 
-        $proyectoId = $factura->proyecto_id;
-        $factura->delete();
-
-        $proyecto = Proyecto::find($proyectoId);
-        if ($proyecto) {
-            $this->recalcularProyecto($proyecto);
+        $proyecto = Proyecto::find($factura->proyecto_id);
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
         }
+        ProjectAccess::authorize($request->user(), $proyecto);
+
+        $factura->delete();
+        $this->recalcularProyecto($proyecto);
 
         return response()->json([
             'estado' => true,

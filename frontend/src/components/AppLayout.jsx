@@ -1,7 +1,16 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../auth'
 import resources from '../api/resources'
 
+const navigationByRole = {
+  admin: ['proyectos', 'costos', 'anticipos', 'facturas', 'auditorias'],
+  gestor: ['proyectos', 'costos', 'anticipos', 'facturas'],
+  cliente: ['proyectos', 'facturas', 'auditorias'],
+}
+
 function AppLayout() {
+  const { user, logout } = useAuth()
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -13,12 +22,20 @@ function AppLayout() {
           <NavLink to="/" end>
             Inicio
           </NavLink>
-          {Object.entries(resources).map(([name, { title }]) => (
-            <NavLink key={name} to={`/${name}`}>
-              {title}
-            </NavLink>
-          ))}
+          {Object.entries(resources)
+            .filter(([name]) => navigationByRole[user?.rol]?.includes(name))
+            .map(([name, { title }]) => (
+              <NavLink key={name} to={`/${name}`}>
+                {title}
+              </NavLink>
+            ))}
         </nav>
+        <div className="account-actions">
+          <span className="account-name">{user?.nombre}</span>
+          <button className="button button-quiet" type="button" onClick={logout}>
+            Cerrar sesión
+          </button>
+        </div>
       </header>
       <main className="main-content">
         <Outlet />

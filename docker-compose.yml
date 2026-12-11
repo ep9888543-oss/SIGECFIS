@@ -20,6 +20,9 @@ services:
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DATABASE: sigecfis
       DB_DATABASE: sigecfis
+      SIGECFIS_ADMIN_NAME: ${SIGECFIS_ADMIN_NAME:-Administrador}
+      SIGECFIS_ADMIN_EMAIL: ${SIGECFIS_ADMIN_EMAIL:-}
+      SIGECFIS_ADMIN_PASSWORD: ${SIGECFIS_ADMIN_PASSWORD:-}
     depends_on:
       mongo:
         condition: service_healthy
