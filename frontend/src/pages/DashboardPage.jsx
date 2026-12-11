@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react'
-import pruebaService from '../api/pruebaService'
+import { Link } from 'react-router-dom'
+import resources from '../api/resources'
 
 function DashboardPage() {
-  const [status, setStatus] = useState(null)
+  const [counts, setCounts] = useState({})
   const [errorMessage, setErrorMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     let isActive = true
+    const entries = Object.entries(resources)
 
-    pruebaService
-      .getStatus()
-      .then((data) => {
-        if (isActive) setStatus(data)
+    Promise.all(entries.map(([, { service }]) => service.list()))
+      .then((results) => {
+        if (!isActive) return
+        setCounts(Object.fromEntries(entries.map(([name], i) => [name, results[i].length])))
       })
       .catch(() => {
-        if (isActive) setErrorMessage('No fue posible consultar el estado de la API.')
+        if (isActive) setErrorMessage('No fue posible consultar la API. Verifica que el backend esté en línea.')
       })
       .finally(() => {
         if (isActive) setIsLoading(false)
@@ -31,35 +33,24 @@ function DashboardPage() {
       <div className="page-heading">
         <div>
           <p className="eyebrow">Panel principal</p>
-          <h1>Estado de la API</h1>
-          <p className="muted">Consulta la respuesta del endpoint público disponible.</p>
+          <h1>Resumen del sistema</h1>
+          <p className="muted">Registros disponibles en cada recurso de la API.</p>
         </div>
       </div>
 
       {isLoading && <div className="state-card">Consultando la API…</div>}
       {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
-      {status && (
-        <div className="status-card">
-          <div className="status-indicator" aria-hidden="true">
-            <span />
-          </div>
-          <div>
-            <p className="eyebrow">GET /api/prueba</p>
-            <h2>{status.estado ? 'Conexión establecida' : 'Respuesta recibida'}</h2>
-            <p className="muted">{status.mensaje}</p>
-          </div>
-          <span className={`status-badge ${status.estado ? 'is-online' : ''}`}>
-            {status.estado ? 'En línea' : 'Respuesta'}
-          </span>
+
+      {!isLoading && !errorMessage && (
+        <div className="summary-grid">
+          {Object.entries(resources).map(([name, { title }]) => (
+            <Link className="info-card summary-card" key={name} to={`/${name}`}>
+              <p className="eyebrow">{title}</p>
+              <h2>{counts[name] ?? 0}</h2>
+            </Link>
+          ))}
         </div>
       )}
-
-      <div className="info-card">
-        <h2>Recursos disponibles</h2>
-        <p className="muted">
-          El backend solo expone el estado de la API y el perfil autenticado. No hay endpoints CRUD definidos.
-        </p>
-      </div>
     </section>
   )
 }

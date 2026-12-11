@@ -11,8 +11,9 @@ services:
 
   backend:
     build: ./backend
+    command: ["sh", "-c", "cp -n .env.example .env; sed -i 's#^MONGODB_URI=.*#MONGODB_URI=mongodb://mongo:27017#; s#^MONGODB_DATABASE=.*#MONGODB_DATABASE=sigecfis#' .env; php artisan key:generate --force; php artisan serve --host=0.0.0.0 --port=8000"]
     ports:
-      - "8001:8000"
+      - "8010:8000"
     environment:
       DB_CONNECTION: mongodb
       DB_URI: mongodb://mongo:27017
@@ -26,7 +27,7 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "5173:5173"
+      - "5175:5173"
     depends_on:
       - backend
 

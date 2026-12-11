@@ -1,20 +1,18 @@
 import { Route, Routes } from 'react-router-dom'
 import AppLayout from '../components/AppLayout'
-import ProtectedRoute from '../components/ProtectedRoute'
 import DashboardPage from '../pages/DashboardPage'
-import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
-import ProfilePage from '../pages/ProfilePage'
+import ResourcePage from '../pages/ResourcePage'
+import resources from '../api/resources'
 
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
       <Route element={<AppLayout />}>
         <Route index element={<DashboardPage />} />
-        <Route element={<ProtectedRoute />}>
-          <Route path="perfil" element={<ProfilePage />} />
-        </Route>
+        {Object.keys(resources).map((name) => (
+          <Route key={name} path={name} element={<ResourcePage resourceName={name} />} />
+        ))}
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
