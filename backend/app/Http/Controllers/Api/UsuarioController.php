@@ -44,7 +44,7 @@ class UsuarioController extends Controller
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:150'],
             'correo' => ['required', 'email', 'max:150', Rule::unique('usuarios', 'correo')],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:8'],
             'rol' => ['required', 'string', Rule::in(self::ROLES_VALIDOS)],
             'empresa' => ['nullable', 'string', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
@@ -104,7 +104,7 @@ class UsuarioController extends Controller
         $validated = $request->validate([
             'nombre' => ['sometimes', 'required', 'string', 'max:150'],
             'correo' => ['sometimes', 'required', 'email', 'max:150', Rule::unique('usuarios', 'correo')->ignore($usuario->_id ?? $usuario->id, '_id')],
-            'password' => ['sometimes', 'required', 'string', 'min:6'],
+            'password' => ['sometimes', 'required', 'string', 'min:8'],
             'rol' => ['sometimes', 'required', 'string', Rule::in(self::ROLES_VALIDOS)],
             'empresa' => ['nullable', 'string', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
