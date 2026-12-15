@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { alertError } from '../utils/alerts'
 
 function LoginPage() {
   const { user, loading, login } = useAuth()
@@ -8,7 +9,6 @@ function LoginPage() {
   const navigate = useNavigate()
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   if (loading) {
@@ -21,14 +21,14 @@ function LoginPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    setError('')
     setSubmitting(true)
 
     try {
       await login({ correo, password })
       navigate(location.state?.from?.pathname || '/', { replace: true })
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'No se pudo iniciar sesión. Inténtalo de nuevo.')
+      const message = requestError.response?.data?.message || 'No se pudo iniciar sesión. Inténtalo de nuevo.'
+      await alertError('No se pudo iniciar sesión', message)
     } finally {
       setSubmitting(false)
     }
@@ -67,8 +67,6 @@ function LoginPage() {
             onChange={(event) => setPassword(event.target.value)}
             required
           />
-
-          {error && <p className="alert alert-error" role="alert">{error}</p>}
 
           <button className="button button-primary button-full" type="submit" disabled={submitting}>
             {submitting ? 'Ingresando...' : 'Entrar'}

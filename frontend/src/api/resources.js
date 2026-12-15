@@ -5,12 +5,27 @@ import costosService from './costosService'
 import anticiposService from './anticiposService'
 import facturasService from './facturasService'
 import auditoriasService from './auditoriasService'
+import cotizacionesService from './cotizacionesService'
+import movimientosService from './movimientosService'
 
 const money = (value) =>
   value == null ? '—' : Number(value).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
 
 // Configuración de cada recurso de la API: servicio y columnas de la tabla.
 const resources = {
+  cotizaciones: {
+    title: 'Cotizaciones',
+    service: cotizacionesService,
+    columns: [
+      { key: 'version', label: 'Versión' },
+      { key: 'estado', label: 'Estado' },
+      { key: 'precio_propuesto', label: 'Precio', format: money },
+      { key: 'horas_estimadas', label: 'Horas estimadas' },
+      { key: 'tiempo_estimado_dias', label: 'Días estimados' },
+      { key: 'complejidad', label: 'Complejidad' },
+      { key: 'fecha_envio', label: 'Enviada' },
+    ],
+  },
   proyectos: {
     title: 'Proyectos',
     service: proyectosService,
@@ -94,6 +109,18 @@ const resources = {
           : '—',
       },
       { key: 'generada_en', label: 'Generada' },
+    ],
+  },
+  'movimientos-proyecto': {
+    title: 'Movimientos',
+    service: movimientosService,
+    readOnlyDelete: true,
+    columns: [
+      { key: 'tipo_evento', label: 'Evento' },
+      { key: 'descripcion', label: 'Descripción' },
+      { key: 'rol_usuario', label: 'Rol' },
+      { key: 'proyecto_id', label: 'Proyecto' },
+      { key: 'fecha', label: 'Fecha' },
     ],
   },
   usuarios: {

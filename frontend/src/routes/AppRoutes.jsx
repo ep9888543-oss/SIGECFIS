@@ -26,15 +26,16 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={<DashboardPage />} />
+          <Route index element={user?.rol === 'cliente' ? <Navigate to="/proyectos" replace /> : <DashboardPage />} />
           {Object.keys(resources).map((name) => {
-            const gestorSinAuditorias = name === 'auditorias' && user?.rol === 'gestor'
+            const rolSinAcceso = (user?.rol === 'gestor' && name === 'auditorias')
+              || (user?.rol === 'cliente' && ['cotizaciones', 'movimientos-proyecto'].includes(name))
 
             return (
               <Route
                 key={name}
                 path={name}
-                element={gestorSinAuditorias ? <Navigate to="/" replace /> : <ResourcePage resourceName={name} />}
+                element={rolSinAcceso ? <Navigate to={user?.rol === 'cliente' ? '/proyectos' : '/'} replace /> : <ResourcePage resourceName={name} />}
               />
             )
           })}

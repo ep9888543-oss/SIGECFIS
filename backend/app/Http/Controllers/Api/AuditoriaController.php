@@ -10,6 +10,7 @@ use App\Models\Costo;
 use App\Models\Factura;
 use App\Models\Proyecto;
 use App\Services\ProjectAccess;
+use App\Services\ProjectActivity;
 use Dompdf\Dompdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -67,6 +68,10 @@ class AuditoriaController extends Controller
         }
         ProjectAccess::authorize($request->user(), $proyecto);
 
+        if ($proyecto->estado !== 'finalizado') {
+            return response()->json(['estado' => false, 'mensaje' => 'Las auditorías finales solo se generan después del cierre formal del proyecto'], 422);
+        }
+
         $pid = (string) ($proyecto->_id ?? $proyecto->id);
         $clienteId = $validated['cliente_id'] ?? $proyecto->cliente_id;
         $reportes = $this->construirReportesFinales($proyecto, $pid);
@@ -77,10 +82,10 @@ class AuditoriaController extends Controller
                 ->whereIn('tipo', ['cliente', 'proyecto'])
                 ->count();
 
-            if ($existentes >= 2) {
+            if ($existentes > 0) {
                 return response()->json([
                     'estado' => false,
-                    'mensaje' => 'Este proyecto ya cuenta con sus 2 auditorías permanentes (cliente y proyecto)',
+                    'mensaje' => 'Este proyecto ya cuenta con auditorías permanentes; el par completo no puede generarse nuevamente',
                 ], 422);
             }
 
@@ -116,6 +121,8 @@ class AuditoriaController extends Controller
                     'generado_en' => now()->toIso8601String(),
                 ],
             ]);
+
+            ProjectActivity::registrar($pid, 'auditorias_generadas', 'Se generaron las 2 auditorías finales permanentes.', $request->user(), [], ['auditoria_cliente_id' => (string) $audCliente->getKey(), 'auditoria_proyecto_id' => (string) $audProyecto->getKey()]);
 
             return response()->json([
                 'estado' => true,
@@ -254,7 +261,7 @@ class AuditoriaController extends Controller
                 'solicitudes_cambio' => $proyecto->solicitudes_cambio ?? [],
                 'total_impacto_cambios_aprobados' => round(array_sum(array_map(
                     fn (array $solicitud) => ($solicitud['estado'] ?? null) === 'aprobada'
-                        ? (float) ($solicitud['impacto_estimado'] ?? 0)
+                        ? (float) ($solicitud['costo_adicional_aprobado'] ?? $solicitud['impacto_estimado'] ?? 0)
                         : 0,
                     $proyecto->solicitudes_cambio ?? [],
                 )), 2),

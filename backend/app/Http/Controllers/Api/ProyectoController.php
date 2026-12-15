@@ -8,10 +8,12 @@ use App\Models\Factura;
 use App\Models\Proyecto;
 use App\Models\Usuario;
 use App\Services\ProjectAccess;
+use App\Services\ProjectActivity;
 use App\Services\ProjectFinance;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Carbon\Carbon;
 
 class ProyectoController extends Controller
 {
@@ -84,6 +86,7 @@ class ProyectoController extends Controller
         $datosGuardar = array_merge($validated, $calculados);
 
         $proyecto = Proyecto::create($datosGuardar);
+        ProjectActivity::registrar((string) $proyecto->getKey(), 'proyecto_creado', 'Se registró una propuesta de proyecto.', $request->user(), [], $proyecto->toArray());
 
         return response()->json([
             'estado' => true,
@@ -215,11 +218,13 @@ class ProyectoController extends Controller
         ]);
 
         $aceptada = $validated['decision'] === 'aceptar';
+        $anterior = $proyecto->toArray();
         $proyecto->update([
             'estado_propuesta' => $aceptada ? 'aceptada' : 'rechazada',
             'estado' => $aceptada ? 'aprobado' : 'rechazada',
             'motivo_rechazo' => $aceptada ? null : $validated['motivo_rechazo'],
         ]);
+        ProjectActivity::registrar((string) $proyecto->getKey(), 'propuesta_' . ($aceptada ? 'aceptada' : 'rechazada'), 'El cliente decidió sobre la propuesta.', $request->user(), $anterior, $proyecto->toArray());
 
         return response()->json([
             'estado' => true,
@@ -240,21 +245,31 @@ class ProyectoController extends Controller
 
         $validated = $request->validate([
             'descripcion' => ['required', 'string', 'max:1000'],
+            'tipo' => ['nullable', 'string', Rule::in(['funcional', 'tecnico', 'visual', 'integracion'])],
+            'prioridad' => ['nullable', 'string', Rule::in(['baja', 'media', 'alta', 'critica'])],
             'impacto_estimado' => ['nullable', 'numeric', 'min:0'],
+            'horas_adicionales' => ['nullable', 'numeric', 'min:0'],
+            'dias_adicionales' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $solicitud = [
             'id' => uniqid('sol_', true),
             'proyecto_id' => (string) $proyecto->getKey(),
             'descripcion' => $validated['descripcion'],
+            'tipo' => $validated['tipo'] ?? 'funcional',
+            'prioridad' => $validated['prioridad'] ?? 'media',
             'impacto_estimado' => (float) ($validated['impacto_estimado'] ?? 0),
+            'horas_adicionales' => (float) ($validated['horas_adicionales'] ?? 0),
+            'dias_adicionales' => (int) ($validated['dias_adicionales'] ?? 0),
             'estado' => 'pendiente_revision',
             'fecha' => now()->toIso8601String(),
         ];
 
         $solicitudes = $proyecto->solicitudes_cambio ?? [];
         $solicitudes[] = $solicitud;
+        $anterior = $proyecto->toArray();
         $proyecto->update(['solicitudes_cambio' => $solicitudes]);
+        ProjectActivity::registrar((string) $proyecto->getKey(), 'solicitud_cambio_creada', 'Se registró una solicitud de cambio.', $request->user(), $anterior, ['solicitudes_cambio' => $solicitudes]);
 
         $cliente = $this->clientProfileForProject($proyecto);
         if ($cliente) {
@@ -283,10 +298,16 @@ class ProyectoController extends Controller
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['aprobar', 'rechazar'])],
             'respuesta' => ['nullable', 'string', 'max:1000'],
+            'costo_adicional' => ['nullable', 'numeric', 'min:0'],
+            'horas_adicionales' => ['nullable', 'numeric', 'min:0'],
+            'dias_adicionales' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $solicitudes = $proyecto->solicitudes_cambio ?? [];
         $encontrada = false;
+        $impactoAprobado = 0.0;
+        $horasAprobadas = 0.0;
+        $diasAprobados = 0;
 
         foreach ($solicitudes as &$solicitud) {
             if (($solicitud['id'] ?? null) !== $solicitudId) {
@@ -299,7 +320,16 @@ class ProyectoController extends Controller
             $solicitud['resuelta_por'] = (string) $request->user()->getKey();
             $solicitud['resuelta_en'] = now()->toIso8601String();
 
-            $impacto = (float) ($solicitud['impacto_estimado'] ?? 0);
+            $impacto = (float) ($validated['costo_adicional'] ?? $solicitud['impacto_estimado'] ?? 0);
+            $horas = (float) ($validated['horas_adicionales'] ?? $solicitud['horas_adicionales'] ?? 0);
+            $dias = (int) ($validated['dias_adicionales'] ?? $solicitud['dias_adicionales'] ?? 0);
+            $solicitud['costo_adicional_aprobado'] = $aprobada ? $impacto : 0;
+            $solicitud['horas_adicionales_aprobadas'] = $aprobada ? $horas : 0;
+            $solicitud['dias_adicionales_aprobados'] = $aprobada ? $dias : 0;
+            $impactoAprobado = $aprobada ? $impacto : 0.0;
+            $horasAprobadas = $aprobada ? $horas : 0.0;
+            $diasAprobados = $aprobada ? $dias : 0;
+
             if ($aprobada && $impacto > 0) {
                 $folio = 'CAMBIO-' . strtoupper(substr(preg_replace('/[^a-zA-Z0-9]/', '', $solicitudId), -12));
                 $factura = Factura::firstOrCreate(
@@ -330,8 +360,21 @@ class ProyectoController extends Controller
             return response()->json(['estado' => false, 'mensaje' => 'Solicitud de cambio no encontrada'], 404);
         }
 
-        $proyecto->update(['solicitudes_cambio' => $solicitudes]);
+        $anteriores = $proyecto->solicitudes_cambio ?? [];
+        $ajustesProyecto = ['solicitudes_cambio' => $solicitudes];
+        if ($impactoAprobado > 0) {
+            $ajustesProyecto['presupuesto_inicial'] = round((float) ($proyecto->presupuesto_inicial ?? 0) + $impactoAprobado, 2);
+        }
+        if ($diasAprobados > 0) {
+            $duracionActual = (int) ($proyecto->duracion_dias ?? 0);
+            $ajustesProyecto['duracion_dias'] = $duracionActual + $diasAprobados;
+            if (! empty($proyecto->fecha_fin)) {
+                $ajustesProyecto['fecha_fin'] = Carbon::parse($proyecto->fecha_fin)->addDays($diasAprobados)->toDateString();
+            }
+        }
+        $proyecto->update($ajustesProyecto);
         ProjectFinance::recalculate($proyecto);
+        ProjectActivity::registrar((string) $proyecto->getKey(), 'solicitud_cambio_resuelta', 'Solicitud de cambio ' . $solicitudId . ' evaluada.', $request->user(), ['solicitudes_cambio' => $anteriores], ['solicitudes_cambio' => $solicitudes]);
 
         $cliente = $this->clientProfileForProject($proyecto);
         if ($cliente) {
@@ -343,6 +386,38 @@ class ProyectoController extends Controller
             'mensaje' => 'Solicitud de cambio evaluada',
             'datos' => $proyecto,
         ]);
+    }
+
+    public function cerrar(Request $request, string $id): JsonResponse
+    {
+        $proyecto = Proyecto::find($id);
+
+        if (! $proyecto) {
+            return response()->json(['estado' => false, 'mensaje' => 'Proyecto no encontrado'], 404);
+        }
+
+        $this->authorizeProjectAccess($request, $proyecto);
+
+        if ($proyecto->estado_propuesta !== 'aceptada') {
+            return response()->json(['estado' => false, 'mensaje' => 'Solo se puede cerrar un proyecto cuya propuesta fue aceptada'], 422);
+        }
+
+        $pendientes = collect($proyecto->solicitudes_cambio ?? [])
+            ->contains(fn (array $solicitud) => in_array($solicitud['estado'] ?? '', ['pendiente_revision', 'en_evaluacion'], true));
+
+        if ($pendientes) {
+            return response()->json(['estado' => false, 'mensaje' => 'No se puede cerrar con solicitudes de cambio pendientes'], 422);
+        }
+
+        $anterior = $proyecto->toArray();
+        $proyecto->update([
+            'estado' => 'finalizado',
+            'cerrado_en' => now()->toIso8601String(),
+            'cerrado_por' => (string) $request->user()->getKey(),
+        ]);
+        ProjectActivity::registrar((string) $proyecto->getKey(), 'proyecto_cerrado', 'El proyecto fue cerrado formalmente.', $request->user(), $anterior, $proyecto->toArray());
+
+        return response()->json(['estado' => true, 'mensaje' => 'Proyecto cerrado formalmente', 'datos' => $proyecto]);
     }
 
     public function destroy(string $id): JsonResponse

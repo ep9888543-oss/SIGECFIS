@@ -3,8 +3,8 @@ import { useAuth } from '../auth'
 import resources from '../api/resources'
 
 const navigationByRole = {
-  admin: ['proyectos', 'costos', 'anticipos', 'facturas', 'auditorias'],
-  gestor: ['proyectos', 'costos', 'anticipos', 'facturas'],
+  admin: ['proyectos', 'cotizaciones', 'costos', 'anticipos', 'facturas', 'auditorias', 'movimientos-proyecto'],
+  gestor: ['proyectos', 'cotizaciones', 'costos', 'anticipos', 'facturas', 'movimientos-proyecto'],
   cliente: ['proyectos', 'facturas', 'auditorias'],
 }
 
@@ -19,9 +19,11 @@ function AppLayout() {
           <span>SIGECFIS</span>
         </NavLink>
         <nav className="main-nav" aria-label="Navegación principal">
-          <NavLink to="/" end>
-            Inicio
-          </NavLink>
+          {user?.rol !== 'cliente' && (
+            <NavLink to="/" end>
+              Inicio
+            </NavLink>
+          )}
           {Object.entries(resources)
             .filter(([name]) => navigationByRole[user?.rol]?.includes(name))
             .map(([name, { title }]) => (

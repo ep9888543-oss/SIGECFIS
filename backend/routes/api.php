@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\AnticipoController;
 use App\Http\Controllers\Api\FacturaController;
 use App\Http\Controllers\Api\AuditoriaController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CotizacionController;
+use App\Http\Controllers\Api\MovimientoProyectoController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('login', [AuthController::class, 'login'])->middleware('throttle:6,1');
@@ -20,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
 	Route::apiResource('proyectos', ProyectoController::class)->only(['index', 'show']);
 
 	Route::middleware('role:admin,gestor')->group(function () {
+		Route::get('movimientos-proyecto', [MovimientoProyectoController::class, 'index']);
 		Route::post('proyectos', [ProyectoController::class, 'store']);
 		Route::put('proyectos/{id}', [ProyectoController::class, 'update']);
 		Route::patch('proyectos/{id}', [ProyectoController::class, 'update']);
@@ -28,7 +31,11 @@ Route::middleware('auth:sanctum')->group(function () {
 		Route::apiResource('anticipos', AnticipoController::class);
 		Route::apiResource('facturas', FacturaController::class)->except(['index', 'show']);
 		Route::patch('proyectos/{id}/solicitudes-cambio/{solicitudId}', [ProyectoController::class, 'resolverSolicitud']);
+		Route::patch('proyectos/{id}/cerrar', [ProyectoController::class, 'cerrar']);
+			Route::apiResource('cotizaciones', CotizacionController::class)->only(['index', 'store']);
 	});
+
+	Route::post('cotizaciones/{id}/decision', [CotizacionController::class, 'decidir'])->middleware('role:cliente');
 
 	Route::delete('proyectos/{id}', [ProyectoController::class, 'destroy'])->middleware('role:admin');
 	Route::get('facturas/{id}/pdf', [FacturaController::class, 'pdf']);

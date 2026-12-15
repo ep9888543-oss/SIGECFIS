@@ -14,6 +14,7 @@ class Proyecto extends Model
         'descripcion',
         'cliente_id',
         'gestor_id',
+        'cotizacion_id',
         'presupuesto_inicial',
         'costos_totales',
         'anticipos_totales',
@@ -32,6 +33,8 @@ class Proyecto extends Model
         'solicitudes_cambio',
         'alertas_riesgo',
         'reporte_final',
+        'cerrado_en',
+        'cerrado_por',
     ];
 
     protected $casts = [

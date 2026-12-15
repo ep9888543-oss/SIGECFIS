@@ -2,19 +2,20 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
 import resources from '../api/resources'
+import { alertError } from '../utils/alerts'
 
 const dashboards = {
   admin: {
     label: 'Administración',
     title: 'Control del sistema',
     description: 'Resumen general de usuarios, clientes y operación financiera.',
-    resources: ['usuarios', 'proyectos', 'clientes', 'costos', 'anticipos', 'facturas', 'auditorias'],
+    resources: ['usuarios', 'proyectos', 'cotizaciones', 'clientes', 'costos', 'anticipos', 'facturas', 'auditorias', 'movimientos-proyecto'],
   },
   gestor: {
     label: 'Gestión',
     title: 'Operación de proyectos',
     description: 'Seguimiento de proyectos, gastos, anticipos y facturación.',
-    resources: ['proyectos', 'costos', 'anticipos', 'facturas'],
+    resources: ['proyectos', 'cotizaciones', 'costos', 'anticipos', 'facturas', 'movimientos-proyecto'],
   },
   cliente: {
     label: 'Cliente',
@@ -28,7 +29,6 @@ function DashboardPage() {
   const { user } = useAuth()
   const dashboard = dashboards[user?.rol] ?? dashboards.cliente
   const [counts, setCounts] = useState({})
-  const [errorMessage, setErrorMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -41,7 +41,10 @@ function DashboardPage() {
         setCounts(Object.fromEntries(entries.map(([name], index) => [name, results[index].length])))
       })
       .catch(() => {
-        if (isActive) setErrorMessage('No fue posible consultar la API. Verifica que el backend esté en línea.')
+        if (isActive) {
+          const message = 'No fue posible consultar la API. Verifica que el backend esté en línea.'
+          alertError('Error de conexión', message)
+        }
       })
       .finally(() => {
         if (isActive) setIsLoading(false)
@@ -63,9 +66,7 @@ function DashboardPage() {
       </div>
 
       {isLoading && <div className="state-card">Consultando la API…</div>}
-      {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
-
-      {!isLoading && !errorMessage && (
+      {!isLoading && (
         <div className="summary-grid">
           {dashboard.resources.map((name) => (
             <Link className="info-card summary-card" key={name} to={`/${name}`}>

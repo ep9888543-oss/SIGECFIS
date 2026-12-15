@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import resources from '../api/resources'
 import { useAuth } from '../auth'
 import ResourceWorkflow from '../components/ResourceWorkflow'
+import { alertConfirm, alertError, alertSuccess } from '../utils/alerts'
 
 const getId = (row) => row._id ?? row.id
 
@@ -9,30 +10,29 @@ function ResourcePage({ resourceName }) {
   const { title, service, columns, readOnlyDelete } = resources[resourceName]
   const { user } = useAuth()
   const [rows, setRows] = useState([])
-  const [errorMessage, setErrorMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [editingUserId, setEditingUserId] = useState(null)
-  const [createError, setCreateError] = useState('')
   const [newUser, setNewUser] = useState({ nombre: '', correo: '', password: '', rol: 'gestor', empresa: '', telefono: '' })
   const canCreateUser = resourceName === 'usuarios' && user?.rol === 'admin'
-  const canDelete = user?.rol === 'admin'
-    || (user?.rol === 'gestor' && ['clientes', 'costos', 'anticipos', 'facturas'].includes(resourceName))
+  const readOnlyResource = resources[resourceName]?.readOnlyDelete || ['cotizaciones', 'movimientos-proyecto'].includes(resourceName)
+  const canDelete = !readOnlyResource && (user?.rol === 'admin'
+    || (user?.rol === 'gestor' && ['clientes', 'costos', 'anticipos', 'facturas'].includes(resourceName)))
   const canDownloadPdf = resourceName === 'facturas'
     || (resourceName === 'auditorias' && ['admin', 'cliente'].includes(user?.rol))
   const hasRowActions = canDelete || canCreateUser || canDownloadPdf
 
   const load = useCallback(async () => {
     setIsLoading(true)
-    setErrorMessage('')
 
     try {
       const loadedRows = await service.list()
       setRows(loadedRows)
     } catch {
+      const message = `No fue posible cargar ${title.toLowerCase()}.`
       setRows([])
-      setErrorMessage(`No fue posible cargar ${title.toLowerCase()}.`)
+      await alertError('Error al cargar', message)
     } finally {
       setIsLoading(false)
     }
@@ -45,12 +45,12 @@ function ResourcePage({ resourceName }) {
       .then((loadedRows) => {
         if (!isCurrent) return
         setRows(loadedRows)
-        setErrorMessage('')
       })
       .catch(() => {
         if (!isCurrent) return
+        const message = `No fue posible cargar ${title.toLowerCase()}.`
         setRows([])
-        setErrorMessage(`No fue posible cargar ${title.toLowerCase()}.`)
+        alertError('Error al cargar', message)
       })
       .finally(() => {
         if (isCurrent) setIsLoading(false)
@@ -62,13 +62,16 @@ function ResourcePage({ resourceName }) {
   }, [service, title])
 
   const handleDelete = async (row) => {
-    if (!window.confirm('¿Eliminar este registro?')) return
+    const result = await alertConfirm('¿Eliminar este registro?', 'Esta acción no se puede deshacer.')
+    if (!result.isConfirmed) return
 
     try {
       await service.remove(getId(row))
       await load()
+      await alertSuccess('Registro eliminado')
     } catch (error) {
-      setErrorMessage(error.response?.data?.mensaje || 'No fue posible eliminar el registro.')
+      const message = error.response?.data?.mensaje || 'No fue posible eliminar el registro.'
+      await alertError('No se pudo eliminar', message)
     }
   }
 
@@ -86,13 +89,13 @@ function ResourcePage({ resourceName }) {
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
-      setErrorMessage(error.response?.data?.mensaje || `No fue posible descargar el PDF de ${title.toLowerCase()}.`)
+      const message = error.response?.data?.mensaje || `No fue posible descargar el PDF de ${title.toLowerCase()}.`
+      await alertError('No se pudo descargar el PDF', message)
     }
   }
 
   const handleCreateUser = async (event) => {
     event.preventDefault()
-    setCreateError('')
     setIsCreating(true)
     const userData = { ...newUser }
 
@@ -100,8 +103,10 @@ function ResourcePage({ resourceName }) {
       delete userData.password
     }
 
+    const wasEditing = Boolean(editingUserId)
+
     try {
-      if (editingUserId) {
+      if (wasEditing) {
         await service.update(editingUserId, userData)
       } else {
         await service.create(userData)
@@ -111,8 +116,10 @@ function ResourcePage({ resourceName }) {
       setEditingUserId(null)
       setIsCreateOpen(false)
       await load()
+      await alertSuccess(wasEditing ? 'Usuario actualizado' : 'Usuario creado')
     } catch (error) {
-      setCreateError(error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible crear el usuario.')
+      const message = error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible crear el usuario.'
+      await alertError(editingUserId ? 'No se pudo actualizar el usuario' : 'No se pudo crear el usuario', message)
     } finally {
       setIsCreating(false)
     }
@@ -128,7 +135,6 @@ function ResourcePage({ resourceName }) {
       telefono: row.telefono ?? '',
     })
     setEditingUserId(getId(row))
-    setCreateError('')
     setIsCreateOpen(true)
   }
 
@@ -148,7 +154,6 @@ function ResourcePage({ resourceName }) {
                 setIsCreateOpen((open) => !open)
                 setEditingUserId(null)
                 setNewUser({ nombre: '', correo: '', password: '', rol: 'gestor', empresa: '', telefono: '' })
-                setCreateError('')
               }}
               type="button"
             >
@@ -232,7 +237,6 @@ function ResourcePage({ resourceName }) {
               </>
             )}
           </div>
-          {createError && <p className="alert alert-error" role="alert">{createError}</p>}
           <div className="user-form-actions">
             <button className="button button-primary" disabled={isCreating} type="submit">
               {isCreating ? 'Guardando...' : editingUserId ? 'Guardar cambios' : 'Crear usuario'}
@@ -250,8 +254,7 @@ function ResourcePage({ resourceName }) {
       />
 
       {isLoading && <div className="state-card">Cargando…</div>}
-      {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
-      {!isLoading && !errorMessage && rows.length === 0 && (
+      {!isLoading && rows.length === 0 && (
         <div className="state-card">No hay registros todavía.</div>
       )}
 

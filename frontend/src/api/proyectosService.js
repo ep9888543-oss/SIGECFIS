@@ -17,6 +17,10 @@ const proyectosService = {
 		const { data } = await client.patch(`/proyectos/${id}/solicitudes-cambio/${solicitudId}`, payload)
 		return data
 	},
+	cerrar: async (id) => {
+		const { data } = await client.patch(`/proyectos/${id}/cerrar`)
+		return data
+	},
 }
 
 export default proyectosService

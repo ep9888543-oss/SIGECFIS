@@ -2,8 +2,26 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import resources from '../api/resources'
 import usuariosService from '../api/usuariosService'
+import { alertError, alertInput, alertSuccess, alertWarning } from '../utils/alerts'
 
 const workflows = {
+  cotizaciones: {
+    button: 'Nueva cotización',
+    heading: 'Crear cotización versionada',
+    fields: [
+      { name: 'proyecto_id', label: 'Proyecto', type: 'projects', required: true },
+      { name: 'horas_estimadas', label: 'Horas base', type: 'number', min: '0.01', step: '0.01', required: true },
+      { name: 'tarifa_hora', label: 'Tarifa promedio por hora', type: 'number', min: '0.01', step: '0.01', required: true },
+      { name: 'costos_indirectos_porcentaje', label: 'Costos indirectos (%)', type: 'number', min: '0', step: '0.01', required: true },
+      { name: 'contingencia_porcentaje', label: 'Contingencia (%)', type: 'number', min: '0', step: '0.01', required: true },
+      { name: 'margen_porcentaje', label: 'Margen de ganancia (%)', type: 'number', min: '0', max: '89.99', step: '0.01', required: true },
+      { name: 'tiempo_estimado_dias', label: 'Tiempo estimado (días)', type: 'number', min: '1', step: '1', required: true },
+      { name: 'complejidad', label: 'Complejidad', type: 'select', options: [['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['critica', 'Crítica']], required: true },
+      { name: 'incertidumbre', label: 'Factor de incertidumbre', type: 'number', min: '1', step: '0.01', required: true, defaultValue: '1' },
+      { name: 'supuestos', label: 'Supuestos', type: 'textarea' },
+      { name: 'exclusiones', label: 'Exclusiones', type: 'textarea' },
+    ],
+  },
   proyectos: {
     button: 'Nueva propuesta',
     heading: 'Registrar proyecto y propuesta',
@@ -74,19 +92,19 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
   const [isOpen, setIsOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const [errorMessage, setErrorMessage] = useState('')
   const [formData, setFormData] = useState({})
   const [projectOptions, setProjectOptions] = useState([])
   const [clientOptions, setClientOptions] = useState([])
   const [managerOptions, setManagerOptions] = useState([])
   const [requestingProject, setRequestingProject] = useState(null)
-  const [changeRequest, setChangeRequest] = useState({ descripcion: '', impacto_estimado: '' })
+  const [changeRequest, setChangeRequest] = useState({ descripcion: '', tipo: 'funcional', prioridad: 'media', impacto_estimado: '', horas_adicionales: '', dias_adicionales: '' })
+  const [changeResolution, setChangeResolution] = useState({})
 
   useEffect(() => {
     let active = true
     const requests = []
 
-    if ((canManage(role) && ['costos', 'anticipos', 'facturas', 'auditorias'].includes(resourceName))
+    if ((canManage(role) && ['cotizaciones', 'costos', 'anticipos', 'facturas', 'auditorias'].includes(resourceName))
       || (resourceName === 'auditorias' && role === 'cliente')) {
       requests.push(resources.proyectos.service.list().then((items) => {
         if (active) setProjectOptions(items)
@@ -106,7 +124,9 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
     }
 
     Promise.all(requests).catch(() => {
-      if (active) setErrorMessage('No fue posible cargar las opciones relacionadas.')
+      if (active) {
+        alertError('Error al cargar opciones', 'No fue posible cargar las opciones relacionadas.')
+      }
     })
 
     return () => {
@@ -123,20 +143,17 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
   const openNewForm = () => {
     setFormData(initialValues())
     setEditingId(null)
-    setErrorMessage('')
     setIsOpen(true)
   }
 
   const editProject = (project) => {
     setFormData(Object.fromEntries(workflow.fields.map((field) => [field.name, project[field.name] ?? ''])))
     setEditingId(project._id ?? project.id)
-    setErrorMessage('')
     setIsOpen(true)
   }
 
   const saveRecord = async (event) => {
     event.preventDefault()
-    setErrorMessage('')
     setIsSaving(true)
 
     const formFields = workflow.fields.filter((field) => field.type !== 'managers' || role === 'admin')
@@ -145,8 +162,10 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
       return [field.name, field.type === 'number' && value !== '' ? Number(value) : value]
     }))
 
+    const wasEditing = Boolean(editingId)
+
     try {
-      if (editingId) {
+      if (wasEditing) {
         await service.update(editingId, payload)
       } else {
         await service.create(payload)
@@ -154,8 +173,10 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
       setIsOpen(false)
       setEditingId(null)
       await reload()
+      await alertSuccess(wasEditing ? 'Proyecto actualizado' : 'Registro creado')
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible guardar el registro.')
+      const message = error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible guardar el registro.'
+      await alertError('No se pudo guardar', message)
     } finally {
       setIsSaving(false)
     }
@@ -164,15 +185,22 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
   const decideProposal = async (project, decision) => {
     let motivo_rechazo
     if (decision === 'rechazar') {
-      motivo_rechazo = window.prompt('Indica el motivo del rechazo:')
+      motivo_rechazo = await alertInput({
+        title: 'Rechazar propuesta',
+        text: 'Indica el motivo del rechazo.',
+        inputLabel: 'Motivo',
+        inputValidator: (value) => !value?.trim() ? 'El motivo es obligatorio.' : null,
+      })
       if (!motivo_rechazo?.trim()) return
     }
 
     try {
       await service.decidirPropuesta(project._id ?? project.id, { decision, motivo_rechazo })
       await reload()
+      await alertSuccess(decision === 'aceptar' ? 'Propuesta aprobada' : 'Propuesta rechazada')
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible registrar la decisión.')
+      const message = error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible registrar la decisión.'
+      await alertError('No se pudo registrar la decisión', message)
     }
   }
 
@@ -183,22 +211,52 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
     try {
       await service.solicitarCambio(requestingProject, {
         descripcion: changeRequest.descripcion,
+        tipo: changeRequest.tipo,
+        prioridad: changeRequest.prioridad,
         impacto_estimado: changeRequest.impacto_estimado === '' ? null : Number(changeRequest.impacto_estimado),
+        horas_adicionales: changeRequest.horas_adicionales === '' ? null : Number(changeRequest.horas_adicionales),
+        dias_adicionales: changeRequest.dias_adicionales === '' ? null : Number(changeRequest.dias_adicionales),
       })
       setRequestingProject(null)
-      setChangeRequest({ descripcion: '', impacto_estimado: '' })
+      setChangeRequest({ descripcion: '', tipo: 'funcional', prioridad: 'media', impacto_estimado: '', horas_adicionales: '', dias_adicionales: '' })
       await reload()
+      await alertSuccess('Solicitud registrada', 'La solicitud quedó pendiente de revisión.')
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible registrar la solicitud.')
+      const message = error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible registrar la solicitud.'
+      await alertError('No se pudo registrar la solicitud', message)
+    }
+  }
+
+  const closeProject = async (project) => {
+    try {
+      await service.cerrar(project._id ?? project.id)
+      await reload()
+      await alertSuccess('Proyecto cerrado')
+    } catch (error) {
+      const message = error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible cerrar el proyecto.'
+      await alertError('No se pudo cerrar el proyecto', message)
     }
   }
 
   const resolveChangeRequest = async (project, request, decision) => {
+    const resolution = changeResolution[request.id] ?? {}
+    const costoAdicional = Number(resolution.costo_adicional ?? request.impacto_estimado ?? 0)
+    const horasAdicionales = Number(resolution.horas_adicionales ?? request.horas_adicionales ?? 0)
+    const diasAdicionales = Number(resolution.dias_adicionales ?? request.dias_adicionales ?? 0)
+
     try {
-      await service.resolverSolicitud(project._id ?? project.id, request.id, { decision })
+      await service.resolverSolicitud(project._id ?? project.id, request.id, {
+        decision,
+        respuesta: resolution.respuesta || '',
+        costo_adicional: costoAdicional,
+        horas_adicionales: horasAdicionales,
+        dias_adicionales: diasAdicionales,
+      })
       await reload()
+      await alertSuccess(decision === 'aprobar' ? 'Cambio aprobado' : 'Cambio rechazado')
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible evaluar la solicitud.')
+      const message = error.response?.data?.message || error.response?.data?.mensaje || 'No fue posible evaluar la solicitud.'
+      await alertError('No se pudo evaluar el cambio', message)
     }
   }
 
@@ -277,7 +335,6 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
         <form className="user-create-form workflow-form" onSubmit={saveRecord}>
           <h2>{editingId ? 'Ajustar propuesta' : workflow.heading}</h2>
           <div className="user-form-grid">{workflow.fields.map(renderField)}</div>
-          {errorMessage && <p className="alert alert-error" role="alert">{errorMessage}</p>}
           <div className="user-form-actions">
             <button className="button button-primary" disabled={isSaving} type="submit">
               {isSaving ? 'Guardando…' : editingId ? 'Guardar propuesta' : 'Registrar'}
@@ -285,8 +342,6 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
           </div>
         </form>
       )}
-
-      {errorMessage && !isOpen && !requestingProject && <p className="alert alert-error" role="alert">{errorMessage}</p>}
 
       {resourceName === 'proyectos' && rows.length > 0 && (
         <section className="project-workflow-list" aria-label="Proyectos y acciones">
@@ -328,10 +383,16 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
                   </div>
                 )}
                 {(project.alertas_riesgo ?? []).length > 0 && (
-                  <div className="project-risk-list" role="status">
-                    <strong>Alertas de riesgo</strong>
-                    {(project.alertas_riesgo ?? []).map((alerta, index) => <p key={`${alerta.tipo}-${index}`}>{alerta.mensaje}</p>)}
-                  </div>
+                  <button
+                    className="button button-quiet"
+                    onClick={() => alertWarning(
+                      'Alertas de riesgo',
+                      (project.alertas_riesgo ?? []).map((alerta) => alerta.mensaje).join('\n'),
+                    )}
+                    type="button"
+                  >
+                    Ver {project.alertas_riesgo.length} alerta(s) de riesgo
+                  </button>
                 )}
 
                 {role === 'cliente' && (
@@ -346,8 +407,7 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
                       className="button button-quiet"
                       onClick={() => {
                         setRequestingProject(isRequesting ? null : projectId)
-                        setChangeRequest({ descripcion: '', impacto_estimado: '' })
-                        setErrorMessage('')
+                        setChangeRequest({ descripcion: '', tipo: 'funcional', prioridad: 'media', impacto_estimado: '', horas_adicionales: '', dias_adicionales: '' })
                       }}
                       type="button"
                     >
@@ -363,10 +423,35 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
                       <textarea maxLength={1000} onChange={(event) => setChangeRequest({ ...changeRequest, descripcion: event.target.value })} required value={changeRequest.descripcion} />
                     </label>
                     <label>
-                      Impacto estimado (opcional)
+                      Tipo
+                      <select onChange={(event) => setChangeRequest({ ...changeRequest, tipo: event.target.value })} value={changeRequest.tipo}>
+                        <option value="funcional">Funcional</option>
+                        <option value="tecnico">Técnico</option>
+                        <option value="visual">Visual</option>
+                        <option value="integracion">Integración</option>
+                      </select>
+                    </label>
+                    <label>
+                      Prioridad
+                      <select onChange={(event) => setChangeRequest({ ...changeRequest, prioridad: event.target.value })} value={changeRequest.prioridad}>
+                        <option value="baja">Baja</option>
+                        <option value="media">Media</option>
+                        <option value="alta">Alta</option>
+                        <option value="critica">Crítica</option>
+                      </select>
+                    </label>
+                    <label>
+                      Impacto estimado (MXN)
                       <input min="0" onChange={(event) => setChangeRequest({ ...changeRequest, impacto_estimado: event.target.value })} step="0.01" type="number" value={changeRequest.impacto_estimado} />
                     </label>
-                    {errorMessage && <p className="alert alert-error" role="alert">{errorMessage}</p>}
+                    <label>
+                      Horas adicionales
+                      <input min="0" onChange={(event) => setChangeRequest({ ...changeRequest, horas_adicionales: event.target.value })} step="0.01" type="number" value={changeRequest.horas_adicionales} />
+                    </label>
+                    <label>
+                      Días adicionales
+                      <input min="0" onChange={(event) => setChangeRequest({ ...changeRequest, dias_adicionales: event.target.value })} step="1" type="number" value={changeRequest.dias_adicionales} />
+                    </label>
                     <div className="user-form-actions">
                       <button className="button button-primary" type="submit">Enviar solicitud</button>
                     </div>
@@ -378,21 +463,50 @@ function ResourceWorkflow({ resourceName, rows, role, service, reload }) {
                     {project.estado !== 'finalizado' && (
                       <button className="button button-quiet" onClick={() => editProject(project)} type="button">Ajustar propuesta</button>
                     )}
+                    {project.estado !== 'finalizado' && project.estado_propuesta === 'aceptada' && pendingRequests.length === 0 && (
+                      <button className="button button-primary" onClick={() => closeProject(project)} type="button">Cerrar proyecto</button>
+                    )}
                     {pendingRequests.length > 0 && (
                       <details className="change-review-list">
                         <summary>{pendingRequests.length} solicitud(es) por evaluar</summary>
-                        {pendingRequests.map((request) => (
-                          <div className="change-review-item" key={request.id}>
-                            <p>{request.descripcion}</p>
-                            <p className="muted">Impacto estimado: {formatCurrency(request.impacto_estimado)}</p>
-                            {request.respuesta && <p className="muted">Respuesta: {request.respuesta}</p>}
-                            {request.folio_factura && <Link to="/facturas">Factura generada: {request.folio_factura}</Link>}
-                            <div className="workflow-project-actions">
-                              <button className="button button-primary" onClick={() => resolveChangeRequest(project, request, 'aprobar')} type="button">Aprobar cambio</button>
-                              <button className="button button-quiet" onClick={() => resolveChangeRequest(project, request, 'rechazar')} type="button">Rechazar cambio</button>
+                        {pendingRequests.map((request) => {
+                          const resolution = changeResolution[request.id] ?? {}
+                          const updateResolution = (field, value) => setChangeResolution((current) => ({
+                            ...current,
+                            [request.id]: { ...current[request.id], [field]: value },
+                          }))
+
+                          return (
+                            <div className="change-review-item" key={request.id}>
+                              <p>{request.descripcion}</p>
+                              <p className="muted">Impacto solicitado: {formatCurrency(request.impacto_estimado)} · Horas: {request.horas_adicionales ?? 0} · Días: {request.dias_adicionales ?? 0}</p>
+                              {request.respuesta && <p className="muted">Respuesta: {request.respuesta}</p>}
+                              {request.folio_factura && <Link to="/facturas">Factura generada: {request.folio_factura}</Link>}
+                              <div className="user-form-grid">
+                                <label>
+                                  Costo aprobado (MXN)
+                                  <input min="0" step="0.01" type="number" value={resolution.costo_adicional ?? request.impacto_estimado ?? ''} onChange={(event) => updateResolution('costo_adicional', event.target.value)} />
+                                </label>
+                                <label>
+                                  Horas aprobadas
+                                  <input min="0" step="0.01" type="number" value={resolution.horas_adicionales ?? request.horas_adicionales ?? ''} onChange={(event) => updateResolution('horas_adicionales', event.target.value)} />
+                                </label>
+                                <label>
+                                  Días aprobados
+                                  <input min="0" step="1" type="number" value={resolution.dias_adicionales ?? request.dias_adicionales ?? ''} onChange={(event) => updateResolution('dias_adicionales', event.target.value)} />
+                                </label>
+                                <label>
+                                  Respuesta
+                                  <input type="text" maxLength="1000" value={resolution.respuesta ?? ''} onChange={(event) => updateResolution('respuesta', event.target.value)} />
+                                </label>
+                              </div>
+                              <div className="workflow-project-actions">
+                                <button className="button button-primary" onClick={() => resolveChangeRequest(project, request, 'aprobar')} type="button">Aprobar cambio</button>
+                                <button className="button button-quiet" onClick={() => resolveChangeRequest(project, request, 'rechazar')} type="button">Rechazar cambio</button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </details>
                     )}
                   </div>
