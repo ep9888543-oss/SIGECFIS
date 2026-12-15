@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Costo;
 use App\Models\Proyecto;
 use App\Services\ProjectAccess;
+use App\Services\ProjectFinance;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -24,9 +25,18 @@ class CostoController extends Controller
             $query->whereIn('proyecto_id', $projectIds);
         }
 
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+        $paginador = $query->paginate($perPage, ['*'], 'page', $page);
         return response()->json([
             'estado' => true,
-            'datos' => $query->get(),
+            'datos' => $paginador->items(),
+            'paginacion' => [
+                'page' => $paginador->currentPage(),
+                'per_page' => $paginador->perPage(),
+                'total' => $paginador->total(),
+                'last_page' => $paginador->lastPage(),
+            ],
         ]);
     }
 
@@ -62,7 +72,7 @@ class CostoController extends Controller
         $validated['fecha'] = $validated['fecha'] ?? now()->toDateString();
 
         $costo = Costo::create($validated);
-        $this->recalcularProyecto($proyecto);
+        ProjectFinance::recalculate($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -123,7 +133,7 @@ class CostoController extends Controller
 
         $costo->update($validated);
 
-        $this->recalcularProyecto($proyecto);
+        ProjectFinance::recalculate($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -150,7 +160,7 @@ class CostoController extends Controller
         ProjectAccess::authorize($request->user(), $proyecto);
 
         $costo->delete();
-        $this->recalcularProyecto($proyecto);
+        ProjectFinance::recalculate($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -158,49 +168,4 @@ class CostoController extends Controller
         ]);
     }
 
-    private function recalcularProyecto(Proyecto $proyecto): void
-    {
-        $costosTotales = (float) Costo::where('proyecto_id', (string) ($proyecto->_id ?? $proyecto->id))->sum('monto');
-        $presupuesto = (float) ($proyecto->presupuesto_inicial ?? 0);
-        $anticipos = (float) ($proyecto->anticipos_totales ?? 0);
-        $facturado = (float) ($proyecto->total_facturado ?? 0);
-        $pagado = (float) ($proyecto->total_pagado ?? 0);
-        $diasTranscurridos = (int) ($proyecto->dias_transcurridos ?? 0);
-        $duracionDias = $proyecto->duracion_dias ?? null;
-
-        $basePorCobrar = max($facturado, $presupuesto);
-        $saldoPendiente = max(0, round($basePorCobrar - $anticipos - $pagado, 2));
-
-        $alertas = [];
-
-        if ($costosTotales > $presupuesto) {
-            $alertas[] = [
-                'tipo' => 'sobrecosto',
-                'mensaje' => 'Los costos totales superan el presupuesto inicial',
-                'diferencia' => round($costosTotales - $presupuesto, 2),
-            ];
-        }
-
-        if ($duracionDias !== null && $diasTranscurridos > (int) $duracionDias) {
-            $alertas[] = [
-                'tipo' => 'retraso',
-                'mensaje' => 'El tiempo invertido supera la duración planificada',
-                'dias_excedidos' => $diasTranscurridos - (int) $duracionDias,
-            ];
-        }
-
-        if ($saldoPendiente > 0 && $facturado > ($anticipos + $pagado)) {
-            $alertas[] = [
-                'tipo' => 'pago_pendiente',
-                'mensaje' => 'Existen montos facturados pendientes o atrasados de pago por parte del cliente',
-                'saldo_pendiente' => $saldoPendiente,
-            ];
-        }
-
-        $proyecto->update([
-            'costos_totales' => round($costosTotales, 2),
-            'saldo_pendiente' => $saldoPendiente,
-            'alertas_riesgo' => $alertas,
-        ]);
-    }
 }

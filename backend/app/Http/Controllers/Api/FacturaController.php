@@ -7,6 +7,8 @@ use App\Models\Cliente;
 use App\Models\Factura;
 use App\Models\Proyecto;
 use App\Services\ProjectAccess;
+use App\Services\ProjectFinance;
+use App\Services\ProjectAlertNotifier;
 use Dompdf\Dompdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,9 +36,18 @@ class FacturaController extends Controller
             $query->whereIn('proyecto_id', $projectIds);
         }
 
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+        $paginador = $query->paginate($perPage, ['*'], 'page', $page);
         return response()->json([
             'estado' => true,
-            'datos' => $query->get(),
+            'datos' => $paginador->items(),
+            'paginacion' => [
+                'page' => $paginador->currentPage(),
+                'per_page' => $paginador->perPage(),
+                'total' => $paginador->total(),
+                'last_page' => $paginador->lastPage(),
+            ],
         ]);
     }
 
@@ -82,7 +93,10 @@ class FacturaController extends Controller
         }
 
         $factura = Factura::create($validated);
-        $this->recalcularProyecto($proyecto);
+        ProjectFinance::recalculate($proyecto);
+        if ($factura->estado_pago === 'atrasada') {
+            ProjectAlertNotifier::notifyInvoiceOverdue($proyecto, $factura);
+        }
 
         return response()->json([
             'estado' => true,
@@ -185,9 +199,13 @@ class FacturaController extends Controller
             }
         }
 
+        $estadoAnterior = $factura->estado_pago;
         $factura->update($validated);
 
-        $this->recalcularProyecto($proyecto);
+        ProjectFinance::recalculate($proyecto);
+        if ($estadoAnterior !== 'atrasada' && $factura->estado_pago === 'atrasada') {
+            ProjectAlertNotifier::notifyInvoiceOverdue($proyecto, $factura);
+        }
 
         return response()->json([
             'estado' => true,
@@ -214,7 +232,7 @@ class FacturaController extends Controller
         ProjectAccess::authorize($request->user(), $proyecto);
 
         $factura->delete();
-        $this->recalcularProyecto($proyecto);
+        ProjectFinance::recalculate($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -222,52 +240,4 @@ class FacturaController extends Controller
         ]);
     }
 
-    private function recalcularProyecto(Proyecto $proyecto): void
-    {
-        $pid = (string) ($proyecto->_id ?? $proyecto->id);
-        $totalFacturado = (float) Factura::where('proyecto_id', $pid)->sum('monto');
-        $totalPagado = (float) Factura::where('proyecto_id', $pid)->sum('monto_pagado');
-        $presupuesto = (float) ($proyecto->presupuesto_inicial ?? 0);
-        $costos = (float) ($proyecto->costos_totales ?? 0);
-        $anticipos = (float) ($proyecto->anticipos_totales ?? 0);
-        $diasTranscurridos = (int) ($proyecto->dias_transcurridos ?? 0);
-        $duracionDias = $proyecto->duracion_dias ?? null;
-
-        $basePorCobrar = max($totalFacturado, $presupuesto);
-        $saldoPendiente = max(0, round($basePorCobrar - $anticipos - $totalPagado, 2));
-
-        $alertas = [];
-
-        if ($costos > $presupuesto) {
-            $alertas[] = [
-                'tipo' => 'sobrecosto',
-                'mensaje' => 'Los costos totales superan el presupuesto inicial',
-                'diferencia' => round($costos - $presupuesto, 2),
-            ];
-        }
-
-        if ($duracionDias !== null && $diasTranscurridos > (int) $duracionDias) {
-            $alertas[] = [
-                'tipo' => 'retraso',
-                'mensaje' => 'El tiempo invertido supera la duración planificada',
-                'dias_excedidos' => $diasTranscurridos - (int) $duracionDias,
-            ];
-        }
-
-        $hayAtrasadas = Factura::where('proyecto_id', $pid)->where('estado_pago', 'atrasada')->exists();
-        if ($saldoPendiente > 0 && ($totalFacturado > ($anticipos + $totalPagado) || $hayAtrasadas)) {
-            $alertas[] = [
-                'tipo' => 'pago_pendiente',
-                'mensaje' => 'Existen facturas o pagos pendientes o atrasados por parte del cliente',
-                'saldo_pendiente' => $saldoPendiente,
-            ];
-        }
-
-        $proyecto->update([
-            'total_facturado' => round($totalFacturado, 2),
-            'total_pagado' => round($totalPagado, 2),
-            'saldo_pendiente' => $saldoPendiente,
-            'alertas_riesgo' => $alertas,
-        ]);
-    }
 }

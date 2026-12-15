@@ -7,6 +7,7 @@ use MongoDB\Laravel\Eloquent\Model;
 class Cotizacion extends Model
 {
     protected $connection = 'mongodb';
+    protected $table = 'cotizaciones';
     protected $collection = 'cotizaciones';
 
     protected $fillable = [

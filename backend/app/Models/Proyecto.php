@@ -32,6 +32,7 @@ class Proyecto extends Model
         'motivo_rechazo',
         'solicitudes_cambio',
         'alertas_riesgo',
+        'alertas_notificadas',
         'reporte_final',
         'cerrado_en',
         'cerrado_por',
@@ -50,6 +51,7 @@ class Proyecto extends Model
         'equipo' => 'array',
         'solicitudes_cambio' => 'array',
         'alertas_riesgo' => 'array',
+        'alertas_notificadas' => 'array',
         'reporte_final' => 'array',
     ];
 }

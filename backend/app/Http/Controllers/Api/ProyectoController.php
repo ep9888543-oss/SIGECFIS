@@ -10,6 +10,7 @@ use App\Models\Usuario;
 use App\Services\ProjectAccess;
 use App\Services\ProjectActivity;
 use App\Services\ProjectFinance;
+use App\Services\ProjectForecast;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -37,9 +38,18 @@ class ProyectoController extends Controller
             $query->whereIn('_id', $projectIds);
         }
 
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+        $paginador = $query->paginate($perPage, ['*'], 'page', $page);
         return response()->json([
             'estado' => true,
-            'datos' => $query->get(),
+            'datos' => $paginador->items(),
+            'paginacion' => [
+                'page' => $paginador->currentPage(),
+                'per_page' => $paginador->perPage(),
+                'total' => $paginador->total(),
+                'last_page' => $paginador->lastPage(),
+            ],
         ]);
     }
 
@@ -82,10 +92,8 @@ class ProyectoController extends Controller
         $validated['dias_transcurridos'] = $validated['dias_transcurridos'] ?? 0;
         $validated['solicitudes_cambio'] = [];
 
-        $calculados = $this->calcularFinanzasYAlertas($validated);
-        $datosGuardar = array_merge($validated, $calculados);
-
-        $proyecto = Proyecto::create($datosGuardar);
+        $proyecto = Proyecto::create($validated);
+        ProjectFinance::recalculate($proyecto);
         ProjectActivity::registrar((string) $proyecto->getKey(), 'proyecto_creado', 'Se registró una propuesta de proyecto.', $request->user(), [], $proyecto->toArray());
 
         return response()->json([
@@ -107,10 +115,22 @@ class ProyectoController extends Controller
         }
 
         $this->authorizeProjectAccess($request, $proyecto);
+        ProjectFinance::recalculate($proyecto);
+        $proyecto->refresh();
+        $proyeccion = ProjectForecast::calculate(
+            (string) $proyecto->estado,
+            (float) ($proyecto->presupuesto_inicial ?? 0),
+            (float) ($proyecto->costos_totales ?? 0),
+            (int) ($proyecto->dias_transcurridos ?? 0),
+            $proyecto->duracion_dias !== null ? (int) $proyecto->duracion_dias : null,
+        );
 
         return response()->json([
             'estado' => true,
-            'datos' => $proyecto,
+            'datos' => [
+                ...$proyecto->toArray(),
+                'proyeccion' => $proyeccion,
+            ],
         ]);
     }
 
@@ -186,10 +206,8 @@ class ProyectoController extends Controller
             ], 422);
         }
 
-        $estadoActual = array_merge($proyecto->toArray(), $validated);
-        $calculados = $this->calcularFinanzasYAlertas($estadoActual);
-
-        $proyecto->update(array_merge($validated, $calculados));
+        $proyecto->update($validated);
+        ProjectFinance::recalculate($proyecto);
 
         return response()->json([
             'estado' => true,
@@ -439,51 +457,6 @@ class ProyectoController extends Controller
         ]);
     }
 
-    private function calcularFinanzasYAlertas(array $data): array
-    {
-        $presupuesto = (float) ($data['presupuesto_inicial'] ?? 0);
-        $costos = (float) ($data['costos_totales'] ?? 0);
-        $anticipos = (float) ($data['anticipos_totales'] ?? 0);
-        $facturado = (float) ($data['total_facturado'] ?? 0);
-        $pagado = (float) ($data['total_pagado'] ?? 0);
-        $diasTranscurridos = (int) ($data['dias_transcurridos'] ?? 0);
-        $duracionDias = $data['duracion_dias'] ?? null;
-
-        // Saldo pendiente considerando anticipos y pagos realizados
-        $basePorCobrar = max($facturado, $presupuesto);
-        $saldoPendiente = max(0, round($basePorCobrar - $anticipos - $pagado, 2));
-
-        $alertas = [];
-
-        if ($costos > $presupuesto) {
-            $alertas[] = [
-                'tipo' => 'sobrecosto',
-                'mensaje' => 'Los costos totales superan el presupuesto inicial',
-                'diferencia' => round($costos - $presupuesto, 2),
-            ];
-        }
-
-        if ($duracionDias !== null && $diasTranscurridos > (int) $duracionDias) {
-            $alertas[] = [
-                'tipo' => 'retraso',
-                'mensaje' => 'El tiempo invertido supera la duración planificada',
-                'dias_excedidos' => $diasTranscurridos - (int) $duracionDias,
-            ];
-        }
-
-        if ($saldoPendiente > 0 && $facturado > ($anticipos + $pagado)) {
-            $alertas[] = [
-                'tipo' => 'pago_pendiente',
-                'mensaje' => 'Existen montos facturados pendientes o atrasados de pago por parte del cliente',
-                'saldo_pendiente' => $saldoPendiente,
-            ];
-        }
-
-        return [
-            'saldo_pendiente' => $saldoPendiente,
-            'alertas_riesgo' => $alertas,
-        ];
-    }
 
     private function authorizeProjectAccess(Request $request, Proyecto $proyecto): void
     {
