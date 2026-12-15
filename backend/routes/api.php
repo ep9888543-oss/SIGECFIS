@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AuditoriaController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CotizacionController;
 use App\Http\Controllers\Api\MovimientoProyectoController;
+use App\Http\Controllers\Api\DashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('login', [AuthController::class, 'login'])->middleware('throttle:6,1');
@@ -17,6 +18,8 @@ Route::post('login', [AuthController::class, 'login'])->middleware('throttle:6,1
 Route::middleware('auth:sanctum')->group(function () {
 	Route::get('me', [AuthController::class, 'me']);
 	Route::post('logout', [AuthController::class, 'logout']);
+	Route::get('dashboard/resumen', [DashboardController::class, 'resumen']);
+	Route::get('dashboard/reporte-pdf', [DashboardController::class, 'reportePdf']);
 
 	Route::apiResource('usuarios', UsuarioController::class)->middleware('role:admin');
 	Route::apiResource('proyectos', ProyectoController::class)->only(['index', 'show']);

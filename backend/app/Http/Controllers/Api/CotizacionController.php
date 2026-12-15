@@ -7,6 +7,8 @@ use App\Models\Cotizacion;
 use App\Models\Proyecto;
 use App\Services\ProjectAccess;
 use App\Services\ProjectActivity;
+use App\Services\ProjectFinance;
+use App\Services\QuoteCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -26,7 +28,19 @@ class CotizacionController extends Controller
             $query->whereIn('proyecto_id', $projectIds);
         }
 
-        return response()->json(['estado' => true, 'datos' => $query->get()]);
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+        $paginador = $query->paginate($perPage, ['*'], 'page', $page);
+        return response()->json([
+            'estado' => true,
+            'datos' => $paginador->items(),
+            'paginacion' => [
+                'page' => $paginador->currentPage(),
+                'per_page' => $paginador->perPage(),
+                'total' => $paginador->total(),
+                'last_page' => $paginador->lastPage(),
+            ],
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -52,15 +66,16 @@ class CotizacionController extends Controller
         ProjectAccess::authorize($request->user(), $proyecto);
         abort_unless(in_array($request->user()->rol, ['admin', 'gestor'], true), 403);
 
-        $factores = ['baja' => 1, 'media' => 1.25, 'alta' => 1.60, 'critica' => 2];
-        $horasEstimadas = (float) $validated['horas_estimadas'] * $factores[$validated['complejidad']] * (float) $validated['incertidumbre'];
-        $costoManoObra = round($horasEstimadas * (float) $validated['tarifa_hora'], 2);
-        $costosIndirectos = round($costoManoObra * ((float) $validated['costos_indirectos_porcentaje'] / 100), 2);
-        $subtotal = round($costoManoObra + $costosIndirectos, 2);
-        $contingencia = round($subtotal * ((float) $validated['contingencia_porcentaje'] / 100), 2);
-        $base = $subtotal + $contingencia;
-        $margen = (float) $validated['margen_porcentaje'] / 100;
-        $precio = round($base / (1 - $margen), 2);
+        $calculo = QuoteCalculator::calculate(
+            (float) $validated['horas_estimadas'],
+            (float) $validated['tarifa_hora'],
+            $validated['complejidad'],
+            (float) $validated['incertidumbre'],
+            (float) $validated['costos_indirectos_porcentaje'],
+            (float) $validated['contingencia_porcentaje'],
+            (float) $validated['margen_porcentaje'],
+        );
+        $precio = $calculo['precio_propuesto'];
 
         $siguienteVersion = (int) (Cotizacion::where('proyecto_id', (string) $proyecto->getKey())->count() + 1);
         $cotizacion = Cotizacion::create([
@@ -69,13 +84,13 @@ class CotizacionController extends Controller
             'gestor_id' => (string) $request->user()->getKey(),
             'version' => $siguienteVersion,
             'estado' => 'enviada',
-            'horas_estimadas' => round($horasEstimadas, 2),
+            'horas_estimadas' => $calculo['horas_estimadas'],
             'tarifa_hora' => (float) $validated['tarifa_hora'],
-            'costo_mano_obra' => $costoManoObra,
-            'costos_indirectos' => $costosIndirectos,
-            'contingencia' => $contingencia,
+            'costo_mano_obra' => $calculo['costo_mano_obra'],
+            'costos_indirectos' => $calculo['costos_indirectos'],
+            'contingencia' => $calculo['contingencia'],
             'margen_porcentaje' => (float) $validated['margen_porcentaje'],
-            'subtotal' => $subtotal,
+            'subtotal' => $calculo['subtotal'],
             'precio_propuesto' => $precio,
             'tiempo_estimado_dias' => (int) $validated['tiempo_estimado_dias'],
             'complejidad' => $validated['complejidad'],
@@ -93,6 +108,7 @@ class CotizacionController extends Controller
             'estado_propuesta' => 'propuesta_enviada',
             'estado' => 'propuesta',
         ]);
+        ProjectFinance::recalculate($proyecto);
         ProjectActivity::registrar((string) $proyecto->getKey(), 'cotizacion_enviada', 'Se envió la versión ' . $siguienteVersion . ' de la cotización.', $request->user(), $anterior, $proyecto->toArray());
 
         return response()->json(['estado' => true, 'mensaje' => 'Cotización registrada y enviada', 'datos' => $cotizacion], 201);
@@ -133,6 +149,7 @@ class CotizacionController extends Controller
             'duracion_dias' => $aceptada ? (int) $cotizacion->tiempo_estimado_dias : $proyecto->duracion_dias,
             'motivo_rechazo' => $aceptada ? null : $validated['motivo_rechazo'],
         ]);
+        ProjectFinance::recalculate($proyecto);
         ProjectActivity::registrar((string) $proyecto->getKey(), 'cotizacion_' . ($aceptada ? 'aceptada' : 'rechazada'), 'El cliente ' . ($aceptada ? 'aceptó' : 'rechazó') . ' la cotización.', $request->user(), $anterior, $proyecto->toArray());
 
         return response()->json(['estado' => true, 'mensaje' => $aceptada ? 'Cotización aceptada' : 'Cotización rechazada', 'datos' => $cotizacion]);

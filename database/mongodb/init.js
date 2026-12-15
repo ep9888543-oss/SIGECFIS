@@ -9,7 +9,10 @@ const colecciones = [
     "costos",
     "anticipos",
     "facturas",
-    "auditorias"
+    "cotizaciones",
+    "movimientos_proyecto",
+    "auditorias",
+    "personal_access_tokens"
 ];
 
 colecciones.forEach((nombre) => {

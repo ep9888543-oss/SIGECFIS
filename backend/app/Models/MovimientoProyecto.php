@@ -7,6 +7,7 @@ use MongoDB\Laravel\Eloquent\Model;
 class MovimientoProyecto extends Model
 {
     protected $connection = 'mongodb';
+    protected $table = 'movimientos_proyecto';
     protected $collection = 'movimientos_proyecto';
 
     protected $fillable = [

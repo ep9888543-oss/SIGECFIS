@@ -26,7 +26,7 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={user?.rol === 'cliente' ? <Navigate to="/proyectos" replace /> : <DashboardPage />} />
+          <Route index element={<DashboardPage />} />
           {Object.keys(resources).map((name) => {
             const rolSinAcceso = (user?.rol === 'gestor' && name === 'auditorias')
               || (user?.rol === 'cliente' && ['cotizaciones', 'movimientos-proyecto'].includes(name))

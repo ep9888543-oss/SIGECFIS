@@ -19,11 +19,9 @@ function AppLayout() {
           <span>SIGECFIS</span>
         </NavLink>
         <nav className="main-nav" aria-label="Navegación principal">
-          {user?.rol !== 'cliente' && (
-            <NavLink to="/" end>
-              Inicio
-            </NavLink>
-          )}
+          <NavLink to="/" end>
+            Inicio
+          </NavLink>
           {Object.entries(resources)
             .filter(([name]) => navigationByRole[user?.rol]?.includes(name))
             .map(([name, { title }]) => (

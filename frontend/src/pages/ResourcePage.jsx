@@ -14,6 +14,7 @@ function ResourcePage({ resourceName }) {
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [editingUserId, setEditingUserId] = useState(null)
+  const [pagination, setPagination] = useState({ page: 1, per_page: 15, total: 0, last_page: 1 })
   const [newUser, setNewUser] = useState({ nombre: '', correo: '', password: '', rol: 'gestor', empresa: '', telefono: '' })
   const canCreateUser = resourceName === 'usuarios' && user?.rol === 'admin'
   const readOnlyResource = resources[resourceName]?.readOnlyDelete || ['cotizaciones', 'movimientos-proyecto'].includes(resourceName)
@@ -27,8 +28,9 @@ function ResourcePage({ resourceName }) {
     setIsLoading(true)
 
     try {
-      const loadedRows = await service.list()
+      const loadedRows = await service.list({ page: pagination.page, per_page: pagination.per_page })
       setRows(loadedRows)
+      if (loadedRows.paginacion) setPagination(loadedRows.paginacion)
     } catch {
       const message = `No fue posible cargar ${title.toLowerCase()}.`
       setRows([])
@@ -36,15 +38,16 @@ function ResourcePage({ resourceName }) {
     } finally {
       setIsLoading(false)
     }
-  }, [service, title])
+  }, [service, title, pagination.page, pagination.per_page])
 
   useEffect(() => {
     let isCurrent = true
 
-    service.list()
+    service.list({ page: pagination.page, per_page: pagination.per_page })
       .then((loadedRows) => {
         if (!isCurrent) return
         setRows(loadedRows)
+        if (loadedRows.paginacion) setPagination(loadedRows.paginacion)
       })
       .catch(() => {
         if (!isCurrent) return
@@ -59,7 +62,7 @@ function ResourcePage({ resourceName }) {
     return () => {
       isCurrent = false
     }
-  }, [service, title])
+  }, [service, title, pagination.page, pagination.per_page])
 
   const handleDelete = async (row) => {
     const result = await alertConfirm('¿Eliminar este registro?', 'Esta acción no se puede deshacer.')
@@ -195,7 +198,7 @@ function ResourcePage({ resourceName }) {
               {editingUserId ? 'Nueva contraseña (opcional)' : 'Contraseña temporal'}
               <input
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
                 onChange={(event) => setNewUser({ ...newUser, password: event.target.value })}
                 required={!editingUserId}
                 type="password"
@@ -315,6 +318,27 @@ function ResourcePage({ resourceName }) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {pagination.last_page > 1 && (
+        <div className="pagination-controls">
+          <button
+            className="button button-quiet"
+            disabled={pagination.page <= 1}
+            onClick={() => setPagination((current) => ({ ...current, page: current.page - 1 }))}
+            type="button"
+          >
+            Anterior
+          </button>
+          <span>Página {pagination.page} de {pagination.last_page}</span>
+          <button
+            className="button button-quiet"
+            disabled={pagination.page >= pagination.last_page}
+            onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))}
+            type="button"
+          >
+            Siguiente
+          </button>
         </div>
       )}
     </section>

@@ -653,6 +653,370 @@ h2 {
   }
 }
 
+/* Dashboard ejecutivo */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kpi-card,
+.chart-card,
+.risk-panel,
+.quick-access {
+  border: 1px solid #e6e9f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgb(34 48 90 / 4%);
+}
+
+.kpi-card {
+  padding: 18px;
+}
+
+.kpi-card p {
+  margin: 0 0 8px;
+  color: #667085;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.kpi-card strong {
+  display: block;
+  color: #202b42;
+  font-size: clamp(16px, 1.8vw, 22px);
+}
+
+.kpi-warning strong {
+  color: #b42318;
+}
+
+.kpi-card small {
+  display: block;
+  margin-top: 6px;
+  color: #758096;
+  font-size: 10px;
+}
+
+.kpi-negative strong,
+.text-negative {
+  color: #b42318 !important;
+}
+
+.formula-note {
+  margin: -8px 0 18px;
+  color: #667085;
+  font-size: 12px;
+}
+
+.dashboard-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.chart-card,
+.risk-panel,
+.quick-access {
+  padding: 20px;
+}
+
+.chart-card h2,
+.risk-panel h2,
+.quick-access h2 {
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+
+.bar-chart {
+  display: grid;
+  gap: 12px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 150px) minmax(120px, 1fr) minmax(76px, auto);
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.bar-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  display: grid;
+  gap: 3px;
+  min-height: 22px;
+}
+
+.bar-track i {
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+  transition: width 180ms ease;
+}
+
+.bar-budget,
+.legend-budget::before { background: #3858d6; }
+.bar-cost,
+.legend-cost::before { background: #f79009; }
+.bar-cost.bar-over,
+.legend-cost::before { background: #d92d20; }
+.bar-billed,
+.legend-billed::before { background: #7a5af8; }
+.bar-collected,
+.legend-collected::before { background: #12b76a; }
+
+.chart-legend {
+  display: flex;
+  gap: 18px;
+  margin: 14px 0 0 170px;
+  color: #667085;
+  font-size: 11px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend span::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  content: '';
+}
+
+.bar-value {
+  color: #475467;
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.compact-table {
+  overflow-x: auto;
+}
+
+.compact-table .data-table td,
+.compact-table .data-table th {
+  padding: 9px 10px;
+}
+
+.compact-table .data-table td:first-child {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-summary {
+  display: grid;
+  gap: 8px;
+}
+
+.status-summary div {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #eef0f4;
+  color: #667085;
+  font-size: 12px;
+}
+
+.status-summary strong {
+  color: #202b42;
+}
+
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.risk-panel {
+  margin-bottom: 18px;
+}
+
+.risk-item {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid #eef0f4;
+  color: inherit;
+}
+
+.risk-item p {
+  margin: 3px 0 0;
+  color: #667085;
+  font-size: 12px;
+}
+
+.risk-alert-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.risk-alert-tags span {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 10px;
+  text-transform: capitalize;
+}
+
+.risk-gravity {
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #fef0c7;
+  color: #b54708;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.risk-gravity.alta {
+  background: #fee4e2;
+  color: #b42318;
+}
+
+.risk-gravity.media {
+  background: #fef0c7;
+  color: #b54708;
+}
+
+.quick-access {
+  margin-top: 18px;
+}
+
+.quick-access-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-access-bar a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid #e6e9f0;
+  border-radius: 8px;
+  color: #475467;
+  font-size: 11px;
+}
+
+.quick-access-bar strong {
+  color: #3858d6;
+}
+
+.forecast-panel,
+.aging-card,
+.profitability-card {
+  margin-bottom: 18px;
+  border: 1px solid #e6e9f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 20px;
+  box-shadow: 0 8px 26px rgb(34 48 90 / 4%);
+}
+
+.profitability-card {
+  margin-bottom: 18px;
+}
+
+.forecast-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 0;
+  border-top: 1px solid #eef0f4;
+  color: inherit;
+}
+
+.forecast-item p {
+  margin: 4px 0 0;
+  color: #667085;
+  font-size: 12px;
+}
+
+.forecast-item > div:last-child {
+  text-align: right;
+}
+
+.aging-chart {
+  display: grid;
+  gap: 12px;
+}
+
+.aging-row {
+  display: grid;
+  grid-template-columns: 105px 1fr 110px 70px;
+  align-items: center;
+  gap: 10px;
+  color: #475467;
+  font-size: 12px;
+}
+
+.aging-track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef1f5;
+}
+
+.aging-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #f79009;
+}
+
+.aging-row strong {
+  color: #202b42;
+  text-align: right;
+}
+
+.aging-row small {
+  color: #667085;
+  text-align: right;
+}
+
+.pagination-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: #667085;
+  font-size: 13px;
+}
+
+.state-error {
+  margin-bottom: 18px;
+  color: #b42318;
+}
+
 /* Recursos de la API */
 .summary-grid {
   display: grid;
@@ -706,6 +1070,28 @@ h2 {
 
   .user-form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .kpi-grid,
+  .dashboard-charts,
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+  .chart-legend {
+    margin-left: 100px;
+  }
+  .bar-row {
+    grid-template-columns: 90px 1fr;
+  }
+  .bar-value {
+    grid-column: 2;
+  }
+  .aging-row {
+    grid-template-columns: 90px 1fr;
+  }
+  .aging-row strong,
+  .aging-row small {
+    grid-column: 2;
+    text-align: left;
   }
 }
 

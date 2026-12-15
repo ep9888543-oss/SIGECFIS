@@ -5,7 +5,11 @@ export default function createResourceService(resource) {
   return {
     list: async (params = {}) => {
       const { data } = await client.get(`/${resource}`, { params })
-      return data.datos
+      const rows = data.datos
+      if (data.paginacion) {
+        rows.paginacion = data.paginacion
+      }
+      return rows
     },
     get: async (id) => {
       const { data } = await client.get(`/${resource}/${id}`)

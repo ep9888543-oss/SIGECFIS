@@ -23,6 +23,18 @@ class MovimientoProyectoController extends Controller
             $query->whereIn('proyecto_id', $projectIds);
         }
 
-        return response()->json(['estado' => true, 'datos' => $query->get()]);
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+        $paginador = $query->paginate($perPage, ['*'], 'page', $page);
+        return response()->json([
+            'estado' => true,
+            'datos' => $paginador->items(),
+            'paginacion' => [
+                'page' => $paginador->currentPage(),
+                'per_page' => $paginador->perPage(),
+                'total' => $paginador->total(),
+                'last_page' => $paginador->lastPage(),
+            ],
+        ]);
     }
 }
